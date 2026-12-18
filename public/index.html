@@ -774,6 +774,7 @@ function renderHome() {
              '<div>' +
               '<button class="btn btn-primary" onclick="openTopic(\'' + topic.id + '\')">Mở</button>' +
               '<button class="btn btn-purple" onclick="changePlan(\'' + topic.id + '\')">Kế hoạch</button>' +
+              '<button class="btn btn-danger" id="btn-wrong-' + topic.id + '" onclick="startTopicWrongOnly(\'' + topic.id + '\')">Luyện từ sai</button>' +
               (topic.is_default ? '' : '<button class="btn btn-danger" onclick="removeTopic(\'' + topic.id + '\')">Xóa</button>') +
              '</div>' +
             '</div>' +
@@ -793,11 +794,55 @@ function renderHome() {
      var prog = getTopicProgress(topic.id);
      var done = prog.completed_words ? prog.completed_words.length : 0;
      el.textContent = total + " từ • " + per + " từ/ngày • " + lessons + " bài • Đã hoàn thành: " + done + "/" + total;
+     updateWrongBtn(topic.id, vocab);
     }
    }); }, 0);
   });
  }
  $('view-container').innerHTML = html;
+}
+
+// --- LUYỆN TỪ SAI TOÀN CHỦ ĐỀ (gộp từ sai & ⭐ của TẤT CẢ các tuần) ---
+function collectReviewWords(topicId, vocab) {
+ var prog = getTopicProgress(topicId);
+ var wrongLc = new Set((prog.wrong_words || []).map(function(x){ return String(x).toLowerCase(); }));
+ var starLc = new Set((prog.starred_words || []).map(function(x){ return String(x).toLowerCase(); }));
+ var res = { data: {}, wrong: 0, star: 0, review: 0 };
+ Object.keys(vocab).forEach(function(w) {
+  var lw = w.toLowerCase(), isW = wrongLc.has(lw), isS = starLc.has(lw);
+  if (isW) res.wrong++;
+  if (isS) res.star++;
+  if (isW || isS) { res.review++; res.data[w] = vocab[w]; }
+ });
+ return res;
+}
+
+function updateWrongBtn(topicId, vocab) {
+ var b = $('btn-wrong-' + topicId);
+ if (!b) return;
+ var c = collectReviewWords(topicId, vocab);
+ b.innerHTML = 'Luyện từ sai<br><span style="font-size:11px; font-weight:normal;">' + c.review + ' từ (' + c.wrong + ' sai, ' + c.star + ' ⭐)</span>';
+ b.disabled = (c.review === 0);
+}
+
+function startTopicWrongOnly(topicId) {
+ var topic = S.config.topics.find(function(t) { return t.id === topicId; });
+ if (!topic) return;
+ loadTopicVocab(topic, function(err, vocab) {
+  if (err) {
+   alert("Không đọc được dữ liệu chủ đề này.");
+   return;
+  }
+  var c = collectReviewWords(topic.id, vocab);
+  if (c.review === 0) {
+   alert("Chủ đề này chưa có từ sai hoặc từ đánh dấu ⭐ nào!");
+   return;
+  }
+  S.activeTopic = topic;
+  S.activeVocab = vocab;
+  buildCatalogs(); // để các nút "Danh sách các Tuần" ở màn hình kết quả vẫn hoạt động
+  prepareSession(c.data, "topic_wrong", topic.name + " - Tất cả các tuần - Từ sai & ⭐");
+ });
 }
 
 function addNewTopic() {
@@ -1101,7 +1146,9 @@ function renderStep1() {
 
  html += '</div>' +
          '<div style="margin-top:20px; display:flex; justify-content:space-between;">' +
-          '<button class="btn btn-muted" onclick="openWeek(' + S.session.currentWeek + ')">← Menu Tuần</button>' +
+          (S.session.mode === "topic_wrong"
+            ? '<button class="btn btn-muted" onclick="renderHome()">← Trang chủ</button>'
+            : '<button class="btn btn-muted" onclick="openWeek(' + S.session.currentWeek + ')">← Menu Tuần</button>') +
           '<button class="btn btn-primary" onclick="startStep2()">Bắt đầu bước nghe →</button>' +
          '</div>';
 
@@ -1700,7 +1747,7 @@ function finishSession() {
  var prog = getTopicProgress(S.activeTopic.id);
  var savedWrong = new Set(prog.wrong_words || []);
 
- if (S.session.mode === "week_wrong") {
+ if (S.session.mode === "week_wrong" || S.session.mode === "topic_wrong") {
   // Bỏ bớt từ đã làm đúng khỏi danh sách từ sai
   S.session.words.forEach(function(w) {
    if (!S.session.sessionWrongWords.has(w)) savedWrong.delete(w);
@@ -1733,7 +1780,7 @@ function showSummary() {
              '<div>• Số từ cần ôn lại (lỗi ở các bước): <b>' + S.session.sessionWrongWords.size + '</b></div>' +
             '</div>' +
             '<div style="margin-top:20px;">' +
-             '<button class="btn btn-primary" onclick="openWeek(' + S.session.currentWeek + ')">Quay lại Tuần</button><br>' +
+             (S.session.mode === "topic_wrong" ? '' : '<button class="btn btn-primary" onclick="openWeek(' + S.session.currentWeek + ')">Quay lại Tuần</button><br>') +
              '<button class="btn btn-purple" onclick="renderTopicWeeks()">Danh sách các Tuần</button><br>' +
              '<button class="btn btn-muted" onclick="renderHome()">Trang chủ</button>' +
             '</div>';
