@@ -4,6 +4,6 @@
   "private": true,
   "description": "Học từ vựng tiếng Anh - đồng bộ tiến độ bằng Netlify Blobs",
   "dependencies": {
-    "@netlify/blobs": "^11.1.9"
+    "@netlify/blobs": "11.1.13"
   }
 }
